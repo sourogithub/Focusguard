@@ -1,0 +1,1122 @@
+
+FocusGuard: Production Build Phase & Release Documentation
+
+Document Version: 1.0
+Date: October 26, 2023
+Status: Final
+
+1.0 Introduction & Vision
+
+This document details the comprehensive plan for the design, development, testing, and release of the FocusGuard platform. It serves as the primary technical blueprint for the engineering team, translating the business case and feature roadmap into an actionable build strategy.
+
+Product Vision: To create a privacy-first, agentic AI platform that measurably improves enterprise productivity and employee well-being by proactively forming healthy digital habits, moving beyond simple app blockers to become a human augmentation tool.
+
+2.0 Core Architectural Principles
+
+All development and architectural decisions must adhere to the following non-negotiable principles:
+
+Privacy-First & On-Device by Design: All personally identifiable information (PII) and raw sensor data (camera, microphone, app usage logs, GPS) must be processed exclusively on the user's device. The backend will never receive raw, user-identifiable data.
+
+Zero Surveillance: Enterprise dashboards will only display aggregated, anonymized data. There will be no capability for managers or administrators to track individual employee activity.
+
+Agentic & Proactive: The system must be predictive, not just reactive. It should anticipate distraction and offer gentle, empathetic interventions before focus is lost, rather than simply blocking apps after the fact.
+
+User-Centric & Empathetic: Interactions must be supportive, not frustrating. The AI's tone and suggestions should be crafted to reduce stress, not add to it. The user must always have final control, with clear permissions and data deletion options.
+
+Scalability & Modularity: The architecture must support a growing user base, both individual and enterprise, and allow for the seamless integration of future features (e.g., new AI agents, wearable device support).
+
+3.0 System Architecture
+
+The FocusGuard platform is a hybrid system composed of a powerful on-device client and a lightweight, secure backend.
+
+3.1 High-Level Architecture Diagram (Conceptual)
+code
+Code
+download
+content_copy
+expand_less
+
++-------------------------------------------------+
+|                  User's Device                  |
+| +---------------------------------------------+ |
+| |             FocusGuard Mobile App           | |
+| | +----------------+  +---------------------+ | |
+| | | UI (Flutter)   |  | App Control Module  | | |
+| | +----------------+  +---------------------+ | |
+| |                                             | |
+| |         ON-DEVICE AI AGENT ECOSYSTEM        | |
+| | +-----------+ +-----------+ +-----------+   | |
+| | | Sentinel  | |  Coach    | |  Oracle   |   | |
+| | | (TinyML)  | |  (GenAI)  | | (Context) |   | |
+| | +-----------+ +-----------+ +-----------+   | |
+| | |           Maestro (RL Agent)            | | |
+| | +-----------------------------------------+ | |
+| +---------------------------------------------+ |
++-------------------------------------------------+
+                    |
+                    | (Anonymized, Aggregated Data Only)
+                    V
++-------------------------------------------------+
+|               Backend Services (AWS/Firebase)   |
+| +-----------+ +-------------+ +---------------+ |
+| | Auth      | | Firestore/DB| | Cloud         | |
+| | Service   | | (Agg. Data) | | Functions     | |
+| +-----------+ +-------------+ +---------------+ |
+|         |                     |                 |
+|         V                     V                 |
+| +-----------------+   +-------------------------+
+| | Enterprise      |   | Data-Driven Consulting  |
+| | Admin Dashboard |   | Analytics Pipeline      |
+| +-----------------+   +-------------------------+
+3.2 On-Device (Client) Architecture
+
+This is the core of the FocusGuard intelligence. It will be developed as a cross-platform mobile application.
+
+Mobile Frontend:
+
+Framework: Flutter.
+
+Rationale: Enables a single codebase for both iOS and Android, accelerating development. Its performance is near-native, and it has excellent support for integrating native modules and C++ libraries (for AI models).
+
+Components: User dashboard, focus timer UI, settings, onboarding, analytics visualizations.
+
+App Control Module:
+
+Technology: Native OS-level APIs (AccessibilityService & UsageStatsManager on Android; Screen Time API on iOS).
+
+Function: Handles the core "Focus Mode" functionality: blocking specified apps, monitoring app usage for the Sentinel Agent, and executing "Mindful Unlock" tasks. This will require native code modules invoked from Flutter.
+
+AI Agent Ecosystem:
+
+The Oracle Agent (Context Engine):
+
+Function: Gathers and fuses low-level context signals.
+
+Inputs: GPS (for work/home location), accelerometer (for movement/stillness), device clock (time of day), calendar API (meeting context).
+
+Output: A state vector representing the user's current context (e.g., {context: "work", activity: "sedentary", time: "morning"}). This is fed into other agents.
+
+The Sentinel Agent (Predictive AI - TinyML):
+
+Function: Predicts "distraction intent" before the user switches to a distracting app.
+
+Model: A 1D-CNN + LSTM sequence model.
+
+Implementation: TensorFlow Lite model (~100KB).
+
+Inputs: Time-series data including app usage patterns, typing speed (via custom keyboard or accessibility), scroll velocity, and device angle.
+
+Output: A probability score (0.0 to 1.0) of imminent distraction.
+
+The Coach Agent (Generative AI - LLM):
+
+Function: Generates empathetic, context-aware suggestions.
+
+Model: A distilled, quantized 50M-parameter transformer model (e.g., Phi-3, TinyLlama).
+
+Implementation: ONNX Runtime for efficient on-device inference.
+
+Fine-tuning: The base model will be fine-tuned on a curated dataset of cognitive behavioral therapy (CBT), mindfulness, and productivity coaching dialogues.
+
+Inputs: Distraction score from Sentinel, context from Oracle, emotion reading from Emotion Detection Engine.
+
+Output: A user-facing text string (e.g., "Looks like you're feeling a bit tired. How about a 2-minute stretch?").
+
+The Maestro Agent (Reinforcement Learning):
+
+Function: Determines the optimal moment to intervene.
+
+Model: A Deep Q-Network (DQN).
+
+Implementation: TensorFlow.js or a native TF Lite implementation.
+
+State Space: {Distraction Score, User Context, Time of Day, Recent User Feedback (acceptance/dismissal)}.
+
+Action Space: {prompt_now, delay_prompt_5s, skip_intervention}.
+
+Reward Signal: +1.0 for user acceptance ("Swap Acceptance"), -0.5 for dismissal. This allows the agent to learn each user's personal rhythm and tolerance for interruptions.
+
+Emotion Detection Engine:
+
+Function: Provides an optional, permission-based emotion signal.
+
+Implementation: MediaPipe for on-device facial landmark detection and voice tone analysis.
+
+Processing: Runs on-demand for short durations to generate a mood vector (e.g., {stress: 0.8, focus: 0.2}). This vector is immediately used by the Coach Agent and then discarded. No images or raw audio ever leave the device.
+
+3.3 Backend (Server-Side) Architecture
+
+The backend is designed to be lean, secure, and focused on supporting enterprise features.
+
+Platform: Firebase (for rapid MVP development) or AWS (for long-term scalability).
+
+Authentication: Firebase Auth / Amazon Cognito (for user/enterprise account management).
+
+Database: Firestore / DynamoDB (to store anonymized, aggregated wellness data and enterprise configurations). Schema design is critical to prevent storing PII.
+
+Serverless Functions: Firebase Functions / AWS Lambda (for API endpoints, data aggregation jobs, and processing API license requests).
+
+Admin Portal:
+
+Framework: React or Angular.
+
+Function: A web-based dashboard for enterprise clients to view aggregated team wellness trends (e.g., average focus hours, most common distraction categories), manage subscriptions, and configure custom wellness programs.
+
+3.4 Data Flow & Privacy Protocol
+
+On-Device: All raw data is ingested and processed locally by the AI Agent Ecosystem.
+
+Anonymization: After processing, the raw data is discarded. Only derived, non-identifiable events are generated (e.g., event: "distraction_predicted", event: "swap_accepted", duration_focused: 1200s). These events are tagged with an anonymized user ID and an enterprise ID.
+
+Transmission to Cloud: Batched, anonymized events and aggregated metrics are sent to the backend via HTTPS. For federated learning, anonymized model updates (gradients), not user data, are sent to improve the global Sentinel model.
+
+Cloud Storage: The backend stores only this aggregated data (e.g., enterpriseID: "XYZ", date: "2023-10-26", total_focus_time: 50000s, accepted_swaps: 150).
+
+4.0 Development & Phasing Plan
+
+This plan is structured into five key phases, aligned with the roadmap. We will use an Agile methodology with two-week sprints.
+
+Phase 0: Foundation & DevOps (Sprints 0-1)
+
+Deliverables:
+
+Setup Git repositories (Mobile App, Backend, Admin Portal).
+
+Establish CI/CD pipeline (GitHub Actions/Jenkins) for automated builds, testing, and deployment.
+
+Provision cloud infrastructure (Firebase/AWS).
+
+Establish initial project structure and coding standards.
+
+Phase 1: MVP - Core Focus & Sentinel Agent (Sprints 2-6)
+
+Goal: Launch a functional product for the initial pilot program.
+
+Features:
+
+User Onboarding & Authentication.
+
+Core Focus Mode: App blocking, focus timer.
+
+Basic usage analytics (on-device).
+
+Implementation of the Sentinel Agent (v1) for distraction prediction.
+
+Basic Maestro Agent (v1) with a simple rule-based system before RL is fully trained.
+
+Team Focus: Mobile (Flutter), Backend (Auth/DB), AI/ML (Sentinel model).
+
+Phase 2: AI Features - Coach & Emotion Engine (Sprints 7-10)
+
+Goal: Introduce the core emotional intelligence and generative AI differentiators.
+
+Features:
+
+Integrate the Coach Agent (GenAI) to provide contextual suggestions.
+
+Implement the Emotion Detection Engine (permission-based).
+
+Upgrade the Maestro Agent (v2) to a full Reinforcement Learning model.
+
+Refine UI/UX for empathetic interactions.
+
+Team Focus: AI/ML (GenAI fine-tuning, RL implementation), Mobile (UI/UX).
+
+Phase 3: Enterprise Platform - Admin Portal & APIs (Sprints 11-14)
+
+Goal: Build the B2B revenue-generating components.
+
+Features:
+
+Develop the Enterprise Admin Dashboard (React/Angular).
+
+Implement backend services for aggregating and serving anonymized data.
+
+Develop and document the initial client-facing APIs ('Distraction Score' & 'Suggestion Engine').
+
+Implement tiered subscription logic.
+
+Team Focus: Backend, Web Frontend.
+
+Phase 4: Gamification & Engagement (Sprints 15-17)
+
+Goal: Increase user retention and engagement.
+
+Features:
+
+Implement the Gamification Engine: Karma points, streaks.
+
+Develop rewards system (redemption/donation options).
+
+Add social features for teams (e.g., shared focus goals).
+
+Team Focus: Mobile, Backend.
+
+Phase 5: Full Integration & Scale (Sprints 18-20)
+
+Goal: Expand the platform's reach and data sources.
+
+Features:
+
+Integrate with wearable devices (e.g., Apple Watch, Fitbit) to use heart rate data as a context signal.
+
+Develop MES/ERP hooks for deeper enterprise integration.
+
+Performance optimization and scalability enhancements.
+
+Team Focus: Full Stack, AI/ML.
+
+5.0 Quality Assurance & Testing Strategy
+
+Unit & Integration Testing: All code (Flutter, Backend Functions, AI model logic) will have a target of >80% unit test coverage.
+
+AI Model Validation:
+
+Offline Evaluation: Models (Sentinel, Coach) will be tested against curated validation datasets before deployment.
+
+A/B Testing: Interventions from the Maestro agent will be A/B tested to measure effectiveness (e.g., comparing a new RL policy against the old one).
+
+End-to-End (E2E) Testing: Automated E2E tests will simulate user flows using frameworks like Appium or Flutter's integration test suite.
+
+Privacy & Security Audits:
+
+Regular code reviews focused on data handling.
+
+Penetration testing to ensure no PII leakage from device to backend.
+
+User Acceptance Testing (UAT): The pilot program with the key enterprise client will serve as the primary UAT phase. Feedback will be collected via structured surveys and interviews.
+
+6.0 Release & Deployment Plan
+
+Internal Alpha: After Phase 1, the app will be deployed to the internal team for dogfooding.
+
+Closed Beta (Pilot Program): After Phase 1 is stable, the app will be deployed to the pilot enterprise client via TestFlight (iOS) and Google Play Internal Testing (Android).
+
+Phased Public Rollout: Following a successful pilot and completion of Phase 3, the app will be released to the public App Stores. Enterprise features will be activated for paying clients.
+
+Versioning: We will use Semantic Versioning (Major.Minor.Patch). New features will increment the minor version, while bug fixes will increment the patch version.
+
+7.0 Post-Launch Operations & Maintenance
+
+Monitoring: Implement robust logging (for errors and anonymized performance metrics) using Sentry and cloud-native monitoring tools (CloudWatch/Firebase).
+
+On-Call Rotation: Establish a rotation for addressing critical production issues.
+
+Data Backup & Recovery: Regular backups of the Firestore/DynamoDB database will be configured.
+
+Continuous Improvement: A dedicated portion of each sprint will be allocated to addressing tech debt, bugs, and performance optimizations.
+
+Let's build FocusGuard.
+
+FocusGuard: Code Blueprint & Implementation Guide
+Project Directory Structure (Monorepo Approach)
+code
+Code
+download
+content_copy
+expand_less
+
+focusguard/
+├── mobile_app/           # Flutter Application
+│   ├── lib/
+│   │   ├── main.dart
+│   │   ├── agents/       # Core Agentic AI Logic
+│   │   │   ├── agent_conductor.dart  (The main orchestrator)
+│   │   │   ├── sentinel_agent.dart (TinyML distraction prediction)
+│   │   │   ├── coach_agent.dart    (GenAI suggestions)
+│   │   │   ├── oracle_agent.dart   (Context sensing)
+│   │   │   ├── maestro_agent.dart  (RL decision making)
+│   │   ├── services/
+│   │   │   ├── native_api_service.dart (Bridge to Android/iOS)
+│   │   │   ├── backend_service.dart    (Communication with cloud)
+│   │   ├── models/
+│   │   │   ├── app_state.dart
+│   │   │   ├── user_context.dart
+│   │   ├── ui/
+│   │   │   ├── home_screen.dart
+│   │   │   ├── suggestion_widget.dart
+│   │   └── ...
+│   ├── android/          # Android Native Code
+│   │   └── app/src/main/kotlin/.../MainActivity.kt
+│   │   └── app/src/main/kotlin/.../AppControlModule.kt
+│   │   └── app/src/main/kotlin/.../SensorModule.kt
+│   ├── assets/
+│   │   ├── models/
+│   │   │   ├── sentinel_model.tflite
+│   │   │   ├── coach_model.onnx
+│   └── ...
+├── backend/              # Firebase/Cloud Functions
+│   └── functions/
+│       ├── src/
+│       │   ├── index.ts        (Main entry point)
+│       │   └── event_handler.ts
+│       └── package.json
+└── ml_models/            # Python scripts for training models
+    ├── sentinel/
+    │   ├── train_sentinel.py
+    │   └── model_architecture.py
+    └── coach/
+        └── finetune_coach.py
+Component 1: The Oracle Agent (Context Engine)
+
+The Oracle's job is to understand the user's current situation by fusing sensor data. This requires a bridge from Flutter to native code.
+
+mobile_app/lib/services/native_api_service.dart (Flutter/Dart)
+
+This service uses a MethodChannel to invoke native code.
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import 'package:flutter/services.dart';
+import '../models/user_context.dart';
+
+class NativeApiService {
+  static const platform = MethodChannel('com.focusguard/native');
+
+  Future<UserContext> getCurrentContext() async {
+    try {
+      final Map<dynamic, dynamic> result = await platform.invokeMethod('getContext');
+      return UserContext.fromMap(result);
+    } on PlatformException catch (e) {
+      print("Failed to get context: '${e.message}'.");
+      return UserContext.unknown(); // Return a default state
+    }
+  }
+
+  Future<void> blockApp(String packageName) async {
+    await platform.invokeMethod('blockApp', {'packageName': packageName});
+  }
+}
+mobile_app/android/app/src/main/kotlin/.../MainActivity.kt (Android/Kotlin)
+
+This native code listens for calls from Flutter and fetches the data.
+
+code
+Kotlin
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+package com.focusguard.app
+
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.location.LocationManager
+
+class MainActivity: FlutterActivity() {
+    private val CHANNEL = "com.focusguard/native"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler {
+            call, result ->
+            if (call.method == "getContext") {
+                // In a real app, you'd use FusedLocationProviderClient, ActivityRecognitionClient etc.
+                // This is a simplified example.
+                val contextData = mapOf(
+                    "location": "work", // Logic to determine if at work GPS coordinates
+                    "activity": "still", // Logic from accelerometer
+                    "timeOfDay": "morning" // Logic from system time
+                )
+                result.success(contextData)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+}
+Component 2: The Sentinel Agent (TinyML Distraction Prediction)
+
+This agent uses a pre-trained TensorFlow Lite model to predict distraction.
+
+ml_models/sentinel/model_architecture.py (Python/TensorFlow)
+
+This is how the model is defined before being converted to .tflite.
+
+code
+Python
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import tensorflow as tf
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import Input, Conv1D, LSTM, Dense, Concatenate
+
+def create_sentinel_model(sequence_length=50, num_features=5):
+    # Input for time-series sensor data (e.g., accelerometer, gyro)
+    time_series_input = Input(shape=(sequence_length, num_features), name='time_series_input')
+
+    # 1D CNN to extract local features from sequences
+    cnn_out = Conv1D(filters=16, kernel_size=3, activation='relu')(time_series_input)
+    
+    # LSTM to understand temporal patterns
+    lstm_out = LSTM(32)(cnn_out)
+
+    # Input for contextual features (e.g., time of day, app category)
+    context_input = Input(shape=(3,), name='context_input')
+    
+    # Concatenate temporal features with contextual features
+    combined = Concatenate()([lstm_out, context_input])
+    
+    dense1 = Dense(16, activation='relu')(combined)
+    output = Dense(1, activation='sigmoid', name='distraction_prob')(dense1) # Output probability
+
+    model = Model(inputs=[time_series_input, context_input], outputs=output)
+    model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+    return model
+
+# After training:
+# converter = tf.lite.TFLiteConverter.from_keras_model(model)
+# tflite_model = converter.convert()
+# with open('sentinel_model.tflite', 'wb') as f:
+#     f.write(tflite_model)
+mobile_app/lib/agents/sentinel_agent.dart (Flutter/Dart)
+
+This Dart code loads the .tflite model and runs inference on the device.
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import 'package:tflite_flutter/tflite_flutter.dart';
+import '../models/user_context.dart';
+
+class SentinelAgent {
+  late Interpreter _interpreter;
+
+  SentinelAgent() {
+    _loadModel();
+  }
+
+  void _loadModel() async {
+    _interpreter = await Interpreter.fromAsset('assets/models/sentinel_model.tflite');
+  }
+
+  // Predicts the probability of distraction
+  Future<double> predictDistraction(List<List<double>> sensorDataSequence, UserContext context) async {
+    // sensorDataSequence should be shape [1, 50, 5]
+    // contextData should be shape [1, 3]
+    var timeSeriesInput = sensorDataSequence;
+    var contextInput = [context.toFeatureVector()]; // e.g., [0.8, 1.0, 0.0]
+
+    // Output is a 1x1 matrix
+    var output = List.filled(1, 0).reshape([1, 1]);
+
+    // Define the inputs map for the interpreter
+    var inputs = {
+      'time_series_input': timeSeriesInput,
+      'context_input': contextInput,
+    };
+
+    try {
+      _interpreter.runForMultipleInputs(inputs.values.toList(), {'distraction_prob': output});
+    } catch (e) {
+      print("Error running model inference: $e");
+      return 0.0;
+    }
+    
+    return output[0][0]; // Returns the probability (0.0 to 1.0)
+  }
+}
+Component 3: The Coach Agent (Generative AI)
+
+This agent uses an on-device LLM to generate helpful suggestions. It is "coached" by the context from Oracle and the prediction from Sentinel.
+
+mobile_app/lib/agents/coach_agent.dart (Flutter/Dart)
+
+We'll use a placeholder for the on-device LLM library, as this space is rapidly evolving. The principle remains the same.
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import '../models/user_context.dart';
+// import 'package:flutter_onnx/flutter_onnx.dart'; // hypothetical package
+
+class CoachAgent {
+  // late OnnxRuntime _llm; // This would be the ONNX runtime instance
+
+  CoachAgent() {
+    // _loadModel();
+  }
+
+  Future<String> generateSuggestion({
+    required double distractionScore,
+    required UserContext context,
+    String? detectedEmotion, // Optional
+  }) async {
+    // 1. Construct a detailed prompt for the on-device LLM
+    final prompt = """
+    You are an empathetic AI wellness coach named FocusGuard.
+    The user is currently at ${context.location} and is feeling ${detectedEmotion ?? 'neutral'}.
+    Their digital distraction score is ${distractionScore.toStringAsFixed(2)} (where > 0.7 is high).
+    Based on this, generate a short, kind, and actionable suggestion (less than 20 words) to help them refocus or take a healthy break.
+    Do not be robotic. Be encouraging.
+    
+    Suggestion:
+    """;
+
+    // 2. Run inference with the on-device model
+    // In a real app, this would involve tokenizing the prompt and feeding it to the model.
+    // String suggestion = await _llm.run(prompt);
+    
+    // 3. For this blueprint, we'll use rule-based logic to simulate the LLM output.
+    if (distractionScore > 0.8) {
+      return "Feeling a pull to switch tasks? A quick 1-minute stretch could really help clear your head.";
+    } else if (distractionScore > 0.6) {
+      return "Is your focus starting to wander? How about taking three deep breaths with me?";
+    } else {
+      return "You're doing great! Keep up the amazing focus.";
+    }
+  }
+}
+Component 4 & 5: The Maestro Agent (RL) & The Agent Conductor
+
+This is the brain. The Maestro decides when to act, and the Conductor executes the plan by coordinating all other agents.
+
+mobile_app/lib/agents/agent_conductor.dart (Flutter/Dart)
+
+This class is the central nervous system of the app.
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import 'dart:async';
+import 'oracle_agent.dart';
+import 'sentinel_agent.dart';
+import 'coach_agent.dart';
+import 'maestro_agent.dart';
+import '../services/native_api_service.dart';
+
+// This StreamController broadcasts suggestions to the UI
+final suggestionController = StreamController<String>.broadcast();
+
+class AgentConductor {
+  final OracleAgent oracle;
+  final SentinelAgent sentinel;
+  final CoachAgent coach;
+  final MaestroAgent maestro;
+  final NativeApiService nativeApi;
+
+  Timer? _perceptionLoop;
+
+  AgentConductor()
+      : oracle = OracleAgent(),
+        sentinel = SentinelAgent(),
+        coach = CoachAgent(),
+        maestro = MaestroAgent(),
+        nativeApi = NativeApiService();
+
+  void start() {
+    // The main perception-action loop, runs every 10 seconds
+    _perceptionLoop = Timer.periodic(Duration(seconds: 10), (timer) {
+      _runCycle();
+    });
+  }
+
+  void stop() {
+    _perceptionLoop?.cancel();
+  }
+
+  Future<void> _runCycle() async {
+    // 1. PERCEPTION: Oracle gathers context
+    final context = await oracle.getCurrentContext();
+    // In a real app, you would also get a stream of recent sensor data here
+    final sensorData = await oracle.getRecentSensorData(); // Placeholder
+
+    // 2. PREDICTION: Sentinel assesses distraction intent
+    final distractionScore = await sentinel.predictDistraction(sensorData, context);
+
+    // 3. DECISION: Maestro decides if and when to intervene
+    final action = maestro.chooseAction(distractionScore, context);
+
+    if (action == MaestroAction.promptNow) {
+      // 4. ACTION GENERATION: Coach crafts the message
+      final suggestion = await coach.generateSuggestion(
+        distractionScore: distractionScore,
+        context: context,
+      );
+
+      // 5. EXECUTION: Broadcast the suggestion to the UI
+      suggestionController.add(suggestion);
+    }
+    // If action is delay or skip, do nothing this cycle.
+  }
+
+  // Call this when the user accepts or dismisses a suggestion from the UI
+  void updateUserFeedback(bool accepted) {
+    maestro.updateWithReward(accepted ? 1.0 : -0.5);
+  }
+}
+mobile_app/lib/agents/maestro_agent.dart (Flutter/Dart)
+
+This is a simplified representation of the RL agent.
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import '../models/user_context.dart';
+import 'dart:math';
+
+enum MaestroAction { promptNow, delay, skip }
+
+class MaestroAgent {
+  // In a real app, this would be a loaded DQN model.
+  // We simulate it with logic and a "learning" parameter.
+  double _interventionThreshold = 0.7;
+  final _random = Random();
+
+  MaestroAction chooseAction(double distractionScore, UserContext context) {
+    // Exploration vs. Exploitation (simple epsilon-greedy)
+    if (_random.nextDouble() < 0.1) { // 10% chance of random action
+      return MaestroAction.values[_random.nextInt(3)];
+    }
+
+    // Exploitation (use current policy)
+    if (distractionScore > _interventionThreshold) {
+      return MaestroAction.promptNow;
+    }
+    return MaestroAction.skip;
+  }
+
+  // This is the core of Reinforcement Learning: updating the policy based on rewards.
+  void updateWithReward(double reward) {
+    // If reward is positive (user accepted), become slightly more likely to intervene.
+    // If reward is negative (user dismissed), become less likely.
+    if (reward > 0) {
+      _interventionThreshold = max(0.5, _interventionThreshold - 0.02);
+    } else {
+      _interventionThreshold = min(0.9, _interventionThreshold + 0.02);
+    }
+    print("Maestro policy updated. New threshold: $_interventionThreshold");
+  }
+}
+Component 6: Backend Interaction (Anonymized Data)
+
+This service sends non-identifiable data to the cloud.
+
+mobile_app/lib/services/backend_service.dart (Flutter/Dart)
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+
+class BackendService {
+  final String _cloudFunctionUrl = 'https://us-central1-focusguard-prod.cloudfunctions.net/logEvent';
+  final String _enterpriseId; // Set during enterprise login
+
+  BackendService(this._enterpriseId);
+
+  Future<void> logFocusSession(int durationInSeconds, int acceptedSwaps) async {
+    final eventPayload = {
+      'enterpriseId': _enterpriseId,
+      'eventType': 'focus_session_completed',
+      'timestamp': DateTime.now().toIso8601String(),
+      'data': {
+        'duration': durationInSeconds,
+        'acceptedSwaps': acceptedSwaps,
+      }
+    };
+
+    // NEVER SEND USER ID OR PII
+    
+    try {
+      await http.post(
+        Uri.parse(_cloudFunctionUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(eventPayload),
+      );
+    } catch (e) {
+      print("Failed to log event to backend: $e");
+    }
+  }
+}
+backend/functions/src/index.ts (TypeScript/Cloud Function)
+code
+TypeScript
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import * as functions from "firebase-functions";
+import * as admin from "firebase-admin";
+
+admin.initializeApp();
+const db = admin.firestore();
+
+export const logEvent = functions.https.onRequest(async (request, response) => {
+  if (request.method !== "POST") {
+    response.status(405).send("Method Not Allowed");
+    return;
+  }
+
+  const { enterpriseId, eventType, timestamp, data } = request.body;
+
+  if (!enterpriseId || !eventType) {
+    response.status(400).send("Missing required fields.");
+    return;
+  }
+
+  // Here, we would aggregate the data.
+  // For example, update a daily summary document for the enterprise.
+  const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+  const dailyReportRef = db.collection("enterpriseReports")
+      .doc(enterpriseId)
+      .collection("dailySummaries")
+      .doc(today);
+
+  await db.runTransaction(async (transaction) => {
+    const doc = await transaction.get(dailyReportRef);
+    if (!doc.exists) {
+      transaction.set(dailyReportRef, {
+        totalFocusSeconds: data.duration || 0,
+        totalAcceptedSwaps: data.acceptedSwaps || 0,
+        eventCount: 1,
+      });
+    } else {
+      const currentData = doc.data()!;
+      transaction.update(dailyReportRef, {
+        totalFocusSeconds: (currentData.totalFocusSeconds || 0) + (data.duration || 0),
+        totalAcceptedSwaps: (currentData.totalAcceptedSwaps || 0) + (data.acceptedSwaps || 0),
+        eventCount: (currentData.eventCount || 0) + 1,
+      });
+    }
+  });
+
+  response.status(200).send("Event logged successfully.");
+});
+
+This code provides a solid, expandable foundation for every component in your architecture diagram. A real team could take these files, fill in the placeholder logic (like sensor data collection and model training), and build the full application.
+
+More advanced and powerful implementation of the Oracle Agent.
+
+My previous response described the Oracle as a Real-Time Context Engine—its job was to know what is happening right now (location, activity). Your suggestion to incorporate RAG (Retrieval-Augmented Generation) and a Vector DB elevates the Oracle Agent to a Knowledge and Insight Engine. Its new job is to understand why something might be happening based on the user's personal history.
+
+This is a critical upgrade for creating truly personalized and empathetic AI. It allows the Coach Agent to move from generic suggestions ("Feeling distracted?") to deeply insightful ones ("That big deadline is in an hour. Feeling the pressure? Let's take a moment to breathe.").
+
+Let's build the code for this advanced, RAG-powered Oracle Agent. This architecture remains 100% on-device and privacy-first.
+
+Conceptual Flow of the RAG-Powered Oracle
+
+Data Ingestion (Background): The app periodically and privately collects textual data about the user's day:
+
+Calendar events: "Project Alpha Deadline"
+
+App usage summaries: "Spent 2 hours in 'VS Code'"
+
+User interactions: "User accepted 'take a walk' suggestion yesterday afternoon"
+
+(Optional) Journal entries: "Feeling stressed about the client presentation"
+
+Embedding & Storage: This text is converted into numerical vectors by an on-device embedding model and stored in an on-device Vector Database.
+
+Real-time Trigger: The Sentinel Agent detects a high distraction score.
+
+Retrieval: The Oracle Agent formulates a query based on the current situation (e.g., "distraction high, using Slack, afternoon"). It queries the Vector DB to find the most similar/relevant past events or notes.
+
+Augmentation: The Oracle combines the real-time context (from sensors) with the retrieved knowledge (from the Vector DB).
+
+Insight Delivery: This rich, "augmented" context is passed to the Coach Agent (LLM) so it can generate a far more intelligent and relevant suggestion.
+
+Code Implementation
+
+We will use a powerful on-device database for Flutter called ObjectBox, which supports vector search, making it perfect for this use case.
+
+Step 1: Setup - Data Models and Services
+
+We need a model for our knowledge entries and a service to manage the database.
+
+mobile_app/lib/models/knowledge_entry.dart (NEW FILE)
+
+code
+Dart
+download
+content_copy
+expand_less
+
+import 'package:objectbox/objectbox.dart';
+
+// This annotation tells ObjectBox to create a database entity
+@Entity()
+class KnowledgeEntry {
+  @Id()
+  int id = 0;
+
+  // The original text content (e.g., "Meeting: Project Alpha Sync")
+  String content;
+
+  // The HNSW index is crucial for fast vector similarity search
+  @Property(type: PropertyType.floatVector)
+  @HnswIndex() 
+  List<double> vector;
+
+  DateTime timestamp;
+
+  KnowledgeEntry({
+    required this.content,
+    required this.vector,
+    required this.timestamp,
+  });
+}
+
+mobile_app/lib/services/knowledge_base_service.dart (NEW FILE)
+This service manages the on-device Vector DB and the embedding model.
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import 'package:focusguard/models/knowledge_entry.dart';
+import 'package:focusguard/objectbox.g.dart'; // Will be generated by build_runner
+// A hypothetical on-device sentence transformer package
+import 'package:on_device_embedding/on_device_embedding.dart'; 
+
+class KnowledgeBaseService {
+  late final Store _store;
+  late final Box<KnowledgeEntry> _box;
+  late final OnDeviceEmbedding _embeddingModel;
+
+  KnowledgeBaseService(this._store) {
+    _box = _store.box<KnowledgeEntry>();
+    _embeddingModel = OnDeviceEmbedding(model: 'all-MiniLM-L6-v2-quantized');
+  }
+
+  // Add a new piece of knowledge to the database
+  Future<void> addKnowledge(String text) async {
+    if (text.isEmpty) return;
+    
+    // 1. Convert text to a vector using the on-device model
+    final vector = await _embeddingModel.embed(text);
+    
+    // 2. Create the entry
+    final entry = KnowledgeEntry(
+      content: text,
+      vector: vector,
+      timestamp: DateTime.now(),
+    );
+    
+    // 3. Store it in the local ObjectBox DB
+    _box.put(entry);
+    print("KB Added: ${entry.content}");
+  }
+
+  // The "R" in RAG: Retrieve relevant knowledge
+  Future<List<KnowledgeEntry>> queryRelevantKnowledge(String queryText, {int limit = 3}) async {
+    // 1. Embed the search query
+    final queryVector = await _embeddingModel.embed(queryText);
+    
+    // 2. Build the query for the database
+    final query = _box.query()
+      // Find the nearest neighbors to the query vector
+      .nearestNeighbors(KnowledgeEntry_.vector, queryVector, limit)
+      .build();
+      
+    // 3. Execute the search
+    final results = query.find();
+    query.close();
+    
+    return results;
+  }
+}
+Step 2: The Upgraded Oracle Agent
+
+The Oracle Agent now uses the KnowledgeBaseService to augment its context.
+
+mobile_app/lib/agents/oracle_agent.dart (MODIFIED)
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import '../services/native_api_service.dart';
+import '../services/knowledge_base_service.dart';
+import '../models/user_context.dart'; // Real-time context
+import '../models/augmented_context.dart'; // The new, richer context
+
+class OracleAgent {
+  final NativeApiService nativeApi;
+  final KnowledgeBaseService knowledgeBase;
+
+  OracleAgent({required this.nativeApi, required this.knowledgeBase});
+
+  // This function now provides the full, augmented context
+  Future<AugmentedContext> getAugmentedContext() async {
+    // 1. Get real-time context like before
+    final realTimeContext = await nativeApi.getCurrentContext();
+    
+    // 2. Formulate a natural language query based on the current situation
+    final query = "User is distracted. Currently at ${realTimeContext.location} doing ${realTimeContext.activity}. The current app is ${realTimeContext.currentApp}.";
+
+    // 3. Retrieve relevant past knowledge using the RAG service
+    final relevantKnowledge = await knowledgeBase.queryRelevantKnowledge(query);
+
+    // 4. Combine real-time data with retrieved knowledge
+    return AugmentedContext(
+      realTimeContext: realTimeContext,
+      retrievedKnowledge: relevantKnowledge.map((e) => e.content).toList(),
+    );
+  }
+
+  // This function would be called periodically in the background
+  Future<void> updateKnowledgeBase() async {
+    // Example: Fetch today's calendar events
+    // List<String> events = await nativeApi.getCalendarEvents();
+    // for (var event in events) {
+    //   await knowledgeBase.addKnowledge("Calendar Event: $event");
+    // }
+    
+    await knowledgeBase.addKnowledge("App Usage: Spent 1 hour in 'Slack'"); // Example
+  }
+}
+
+mobile_app/lib/models/augmented_context.dart (NEW FILE)
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import 'user_context.dart';
+
+class AugmentedContext {
+  final UserContext realTimeContext;
+  final List<String> retrievedKnowledge; // The "Augmented" part!
+
+  AugmentedContext({
+    required this.realTimeContext,
+    required this.retrievedKnowledge,
+  });
+}
+Step 3: Upgrading the Coach Agent and the Conductor
+
+Now, the Coach Agent receives this richer context, allowing for super-personalized prompts.
+
+mobile_app/lib/agents/coach_agent.dart (MODIFIED)
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+import '../models/augmented_context.dart';
+
+class CoachAgent {
+  // ... (LLM model loading)
+
+  Future<String> generateSuggestion({
+    required double distractionScore,
+    required AugmentedContext augmentedContext,
+  }) async {
+    
+    // Join the retrieved knowledge into a string
+    final knowledgeString = augmentedContext.retrievedKnowledge.isNotEmpty
+      ? "Here is some potentially relevant context from the user's past: \n- ${augmentedContext.retrievedKnowledge.join('\n- ')}"
+      : "There is no specific context from the user's past.";
+
+    // 1. Construct the NEW, much more powerful prompt for the on-device LLM
+    final prompt = """
+    You are an empathetic AI wellness coach named FocusGuard.
+    The user's digital distraction score is ${distractionScore.toStringAsFixed(2)} (high).
+    Their current situation is: at ${augmentedContext.realTimeContext.location}, current app is ${augmentedContext.realTimeContext.currentApp}.
+    
+    $knowledgeString
+    
+    Based on all of this information, generate a short, specific, and actionable suggestion (less than 25 words) that acknowledges the potential reason for their distraction.
+    Be encouraging and insightful.
+
+    Suggestion:
+    """;
+
+    // 2. Run inference...
+    // String suggestion = await _llm.run(prompt);
+
+    // 3. Simulate the intelligent LLM output
+    if (augmentedContext.retrievedKnowledge.any((k) => k.contains("Deadline"))) {
+        return "That big deadline is close. How about a 2-minute mindful walk to clear your head and refocus for the final push?";
+    } else if (augmentedContext.retrievedKnowledge.any((k) => k.contains("Slack"))) {
+        return "Jumping between chats can drain focus. Could we lock in on one task for the next 15 minutes, distraction-free?";
+    } else {
+        return "Feeling a bit scattered? Let's take three deep breaths together to reset your focus.";
+    }
+  }
+}
+
+mobile_app/lib/agents/agent_conductor.dart (MODIFIED - small change)
+
+code
+Dart
+download
+content_copy
+expand_less
+IGNORE_WHEN_COPYING_START
+IGNORE_WHEN_COPYING_END
+// ... imports
+
+  Future<void> _runCycle() async {
+    // 1. PERCEPTION: Oracle now gets the FULL augmented context in one go!
+    final augmentedContext = await oracle.getAugmentedContext();
+
+    // 2. PREDICTION: Sentinel assesses distraction
+    final sensorData = await oracle.getRecentSensorData();
+    final distractionScore = await sentinel.predictDistraction(sensorData, augmentedContext.realTimeContext);
+
+    // 3. DECISION: Maestro decides
+    final action = maestro.chooseAction(distractionScore, augmentedContext.realTimeContext);
+
+    if (action == MaestroAction.promptNow) {
+      // 4. ACTION GENERATION: Coach uses the augmented context
+      final suggestion = await coach.generateSuggestion(
+        distractionScore: distractionScore,
+        augmentedContext: augmentedContext, // Pass the rich context here!
+      );
+
+      // 5. EXECUTION
+      suggestionController.add(suggestion);
+    }
+  }
+
+// ...
+
+By implementing this RAG architecture, the Oracle Agent transforms from a simple sensor to the intelligent, memory-driven core of your platform, enabling a level of personalization that truly sets FocusGuard apart.

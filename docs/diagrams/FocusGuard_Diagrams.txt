@@ -1,0 +1,1 @@
+This folder contains system-level, module-based, functional, and data flow diagrams for FocusGuard.
